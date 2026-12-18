@@ -1,0 +1,57 @@
+ip addr add 20.0.1.4/24 dev eth0
+
+# Launch ONOS in a detached screen session with base OpenFlow, GUI, and ProxyARP apps.
+# Reactive forwarding (org.onosproject.fwd) is left inactive so it can be enabled during the lab.
+touch /tmp/.onos_wait_pending
+screen -dmS onos bash -c 'export ONOS_APPS="drivers,openflow,gui2,proxyarp" && /usr/local/bin/start-onos >/var/log/onos.log 2>&1'
+
+# Ensure base apps, OpenFlow port 6653, and switch connection are ready (works with --noterminals too).
+(
+    while ! curl -sSf --user onos:rocks -o /dev/null http://localhost:8181/onos/v1/applications 2>/dev/null; do
+        sleep 2
+    done
+    for app in org.onosproject.openflow org.onosproject.proxyarp; do
+        while ! curl -sSf --user onos:rocks -X POST \
+            "http://localhost:8181/onos/v1/applications/${app}/active" >/dev/null 2>&1; do
+            sleep 1
+        done
+    done
+    while ! ss -tln | grep -q ":6653 "; do
+        sleep 1
+    done
+    for _ in $(seq 1 15); do
+        if curl -sSf --user onos:rocks http://localhost:8181/onos/v1/devices 2>/dev/null | grep -q '"available":true'; then
+            break
+        fi
+        sleep 1
+    done
+    rm -f /tmp/.onos_wait_pending
+) >/dev/null 2>&1 &
+
+# Inject a one-shot wait block into .bashrc so the interactive controller terminal
+# waits until ONOS initialization completes.
+cat >> /root/.bashrc << 'ONOS_WAIT'
+
+# === ONOS auto-wait (runs once) ===
+if [ -f /tmp/.onos_wait_pending ]; then
+    echo ""
+    echo "============================================"
+    echo " ONOS is starting up — please wait..."
+    echo " (logs: /var/log/onos.log)"
+    echo "============================================"
+    ELAPSED=0
+    while [ -f /tmp/.onos_wait_pending ]; do
+        sleep 5
+        ELAPSED=$((ELAPSED + 5))
+        if [ -f /tmp/.onos_wait_pending ]; then
+            echo "  [${ELAPSED}s] Still waiting for ONOS..."
+        fi
+    done
+    echo ""
+    echo "============================================"
+    echo " ONOS is READY! (openflow, gui2, proxyarp)"
+    echo "============================================"
+    echo ""
+fi
+# === End ONOS auto-wait ===
+ONOS_WAIT

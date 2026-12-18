@@ -11,3 +11,5 @@ plane. It introduces a standard way to control switch/routers.
 The [pox](pox) directory contains network scenarios implemented using POX, a Python based SDN Controller,
 mainly used for teaching and research.
 
+The [onos](onos) directory contains network scenarios implemented using ONOS, an open-source Java-based SDN Controller.
+
